@@ -653,3 +653,108 @@ describe("frana", () => {
     expect(copy.save()).toEqual(game.save());
   });
 });
+
+describe("sisma", () => {
+  const stone = (f: Field, uid: number, r: number, cols: number[]) =>
+    put(
+      f,
+      uid,
+      cols.map((c) => [r, c] as [number, number]),
+      STONE_KIND,
+    );
+  const holesOf = (f: Field, r: number) => [...Array(COLS).keys()].filter((c) => f.at(r, c) === 0);
+  const all = [...Array(COLS).keys()];
+
+  /** A field with one row of stone with holes in 4 and 6, and a T (###/.#.) about to land over it. */
+  const setup = () => {
+    const game = new Game(1, true, "sisma", 20);
+    const f = game.field;
+    f.uid.fill(0);
+    f.kind.fill(0);
+    game.reserve = [[0]];
+    stone(
+      f,
+      100,
+      ROWS - 1,
+      all.filter((c) => c !== 4 && c !== 6),
+    );
+    game.active = { kind: kind("T4"), rot: 0, r: 0, c: 4 };
+    return { game, f };
+  };
+
+  it("starts like frana, with the pile below and the same count", () => {
+    const game = new Game(3, true, "sisma", 30);
+    expect(game.field.stoneRows()).toBe(FRANA_VISIBLE);
+    expect(game.stoneLeft).toBe(30);
+    expect(game.pushIn).toBe(FRANA_PUSH[1]);
+  });
+
+  it("a piece stays whole when it lands: the holes it covers stay empty", () => {
+    const { game, f } = setup();
+    game.hardDrop();
+    expect(game.drain().some((e) => e.type === "clear")).toBe(false);
+    expect(holesOf(f, ROWS - 1)).toEqual([4, 6]);
+    expect([f.at(ROWS - 3, 4), f.at(ROWS - 3, 6), f.at(ROWS - 2, 5)].every((v) => v !== 0)).toBe(true);
+  });
+
+  it("the push shakes the field: the pieces crumble and the rows they complete clear as a chain", () => {
+    const { game, f } = setup();
+    game.pushIn = 1;
+    game.hardDrop();
+    const events = game.drain();
+    const push = events.findIndex((e) => e.type === "push");
+    const clear = events.findIndex((e) => e.type === "clear");
+    expect(push).toBeGreaterThanOrEqual(0);
+    expect(clear).toBeGreaterThan(push);
+    expect(events[clear]).toEqual(expect.objectContaining({ rows: 1, chain: true }));
+    // The old row went up one with the push; the arms of the T fell into its holes.
+    expect(game.clearing).toEqual([ROWS - 2]);
+    expect(holesOf(f, ROWS - 2)).toEqual([]);
+    expect(game.active).toBeNull();
+    game.tick(CLEAR_MS);
+    expect(game.chainRows).toBe(1);
+    expect(game.usedPieces).toBe(0);
+    expect(game.active).not.toBeNull();
+    expect(game.pushIn).toBe(FRANA_PUSH[0]); // the new piece did not start another push
+  });
+
+  it("after a clear every piece crumbles, as in frana", () => {
+    const game = new Game(1, true, "sisma", 20);
+    const f = game.field;
+    f.uid.fill(0);
+    game.reserve = [];
+    stone(
+      f,
+      100,
+      ROWS - 1,
+      all.filter((c) => c !== 6),
+    ); // a hole in 6
+    stone(
+      f,
+      101,
+      ROWS - 2,
+      all.filter((c) => c > 2),
+    ); // holes in 0, 1, 2
+    put(f, 102, [
+      [ROWS - 3, 5],
+      [ROWS - 3, 6],
+      [ROWS - 3, 7],
+    ]); // a whole piece over the hole in 6, two rows up
+    game.active = { kind: kind("I3"), rot: 0, r: 0, c: 0 };
+    game.hardDrop();
+    expect(game.drain()).toContainEqual(expect.objectContaining({ type: "clear", rows: 1, chain: false }));
+    game.tick(CLEAR_MS);
+    // The piece came down and crumbled: its middle square fell into the hole, a row by the chain.
+    expect(game.drain()).toContainEqual(expect.objectContaining({ type: "clear", rows: 1, chain: true }));
+    expect(game.chainRows).toBe(1);
+  });
+
+  it("save and restore keep the rules, the pile and the count", () => {
+    const game = new Game(3, true, "sisma", 40);
+    game.hardDrop();
+    const copy = Game.restore(JSON.parse(JSON.stringify(game.save())));
+    expect(copy.rules).toBe("sisma");
+    expect(copy.pushIn).toBe(FRANA_PUSH[2] - 1);
+    expect(copy.save()).toEqual(game.save());
+  });
+});

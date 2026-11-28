@@ -159,8 +159,9 @@ h1 {
   cursor: pointer;
 }
 
-/* "frana": room under the field for the next row of stone and the count (STRIP_ROWS, render.ts). */
-.board-wrap[data-rules="frana"] {
+/* "frana", "sisma": room under the field for the next row of stone and the count (STRIP_ROWS, render.ts). */
+.board-wrap[data-rules="frana"],
+.board-wrap[data-rules="sisma"] {
   width: min(100%, calc((100dvh - 250px) * 15 / 19.65));
   aspect-ratio: 15 / 19.65;
 }
@@ -383,6 +384,22 @@ button,
 .help strong {
   color: var(--text);
   font-weight: 600;
+}
+
+/* The rules under the field: closed at first, they open with a tap on the title. */
+.rules summary {
+  width: fit-content;
+  padding: 4px 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.rules-body {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .version {

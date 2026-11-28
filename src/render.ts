@@ -4,7 +4,7 @@
  * drawn as joined shapes (no lines between the cells of the same piece), with flat colors.
  */
 import { COLS, ROWS, wrapCol } from "./field";
-import type { Game } from "./game";
+import { type Game, isPile } from "./game";
 import { KIND_HUES, type Shape, STONE_KIND, shapeOf } from "./pieces";
 
 /** Columns visible at once: the whole field plus a faded strip on each side. */
@@ -19,7 +19,7 @@ const CAMERA_SPEED = 0.012;
  */
 export const CAMERA_MARGIN = FADE_COLS + 1;
 /**
- * "frana": height of the strip under the field (in cells), with the top of the next row of stone
+ * "frana", "sisma": height of the strip under the field (in cells), with the top of the next row of stone
  * peeking out and a mark per piece left before it comes up. The board is taller by as much (CSS).
  */
 export const STRIP_ROWS = 0.95;
@@ -162,7 +162,7 @@ export class Renderer {
     return this.canvas.clientWidth / VIEW_COLS;
   }
 
-  /** "frana": the pile pushed, the field goes up one row (shown as a short slide). */
+  /** "frana", "sisma": the pile pushed, the field goes up one row (shown as a short slide). */
   rise(reduceMotion: boolean): void {
     if (!reduceMotion) this.riseMs = RISE_MS;
   }
@@ -194,7 +194,8 @@ export class Renderer {
     const { ctx, w, h } = fitCanvas(this.canvas);
     const p = this.palette;
     const size = w / VIEW_COLS;
-    const strip = game.rules === "frana" ? STRIP_ROWS * size : 0;
+    const pile = isPile(game.rules);
+    const strip = pile ? STRIP_ROWS * size : 0;
     /** Bottom edge of the field (above the strip). */
     const bottom = h - strip;
     const top = bottom - ROWS * size;
@@ -248,7 +249,7 @@ export class Renderer {
     }
     ctx.restore();
 
-    if (game.rules === "frana") this.drawStrip(game, ctx, { w, size, bottom, first, xOf, rise, reduceMotion });
+    if (pile) this.drawStrip(game, ctx, { w, size, bottom, first, xOf, rise, reduceMotion });
 
     // Active piece and its shadow, drawn at the copy closest to the center of the view.
     const a = game.active;
@@ -314,7 +315,7 @@ export class Renderer {
   }
 
   /**
-   * "frana": under the field the top of the next row of stone, faded, blinking when it comes up at
+   * "frana", "sisma": under the field the top of the next row of stone, faded, blinking when it comes up at
    * the next piece; below it a mark per piece of the count, the ones left filled.
    */
   private drawStrip(

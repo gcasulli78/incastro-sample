@@ -1,5 +1,10 @@
 # Novità
 
+## 0.4.0
+
+- Nuova modalità **Sisma**: come la Frana, ma i pezzi restano interi quando li posi, e un pezzo che copre un buco lo lascia vuoto sotto. Si sgretolano tutti insieme quando togli una riga e quando la pietra sale (ogni 10, 8 o 6 pezzi), che scuote il campo ("Scossa!"): i quadratini cadono nei buchi e le righe completate così spariscono a catena, restituendo un pezzo ciascuna. Facile, Medio e Difficile come la Frana, con record a parte.
+- Le regole sotto il campo sono raccolte in "Regole e comandi", chiuso all'inizio: si apre con un tocco.
+
 ## 0.3.0
 
 - **Frana** cambia: la pietra ora spinge. Ogni 10 pezzi (Facile), 8 (Medio) o 6 (Difficile) sale da sola una riga dal fondo, anche se non hai tolto niente; se la pietra arriva in cima la partita è persa.

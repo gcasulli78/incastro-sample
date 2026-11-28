@@ -33,6 +33,21 @@ test("starts with a key and a piece leaving on the left comes back on the right"
   await expect.poll(() => col(page)).toBe((start + 4) % 12);
 });
 
+test("the rules are closed at first and open with a tap; Space then still plays", async ({ page }) => {
+  await open(page);
+  const rules = page.locator("#rules");
+  await expect(rules).not.toHaveAttribute("open");
+  await expect(page.getByText("Da tastiera:")).toBeHidden();
+  await page.locator("#rules summary").click();
+  await expect(rules).toHaveAttribute("open");
+  await expect(page.getByText("Da tastiera:")).toBeVisible();
+  // With the title focused, Space drops the piece and leaves the rules as they are.
+  await page.keyboard.press("Space"); // first key only starts
+  await page.keyboard.press("Space");
+  await expect.poll(() => score(page)).toBeGreaterThan(0);
+  await expect(rules).toHaveAttribute("open");
+});
+
 test("hard drop scores; pause, reload and the game is resumed", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Space"); // first key only starts
@@ -172,6 +187,41 @@ test("frana: the next row of stone is shown and the pile pushes after a few piec
   await expect(page.locator("#toast")).toHaveText("La frana sale");
   await expect(board(page)).toHaveAttribute("data-push-in", "10");
   await expect(board(page)).not.toHaveAttribute("data-next-holes", next);
+});
+
+test("sisma: chosen from ⊕ with its difficulty", async ({ page }) => {
+  await open(page);
+  await page.locator("#new").click();
+  await page.locator("#choose button[value=sisma-20]").click();
+  await expect(page.locator("#mode")).toHaveText("Sisma · Facile");
+  await expect(board(page)).toHaveAttribute("data-rules", "sisma");
+  await expect(page.locator("#lines")).toHaveText("20");
+  await expect(board(page)).toHaveAttribute("data-push-in", "10");
+  await page.keyboard.press("Space"); // first key only starts
+  await page.keyboard.press("Space");
+  await expect(board(page)).toHaveAttribute("data-push-in", "9");
+});
+
+test("sisma: the push shakes the field", async ({ page }) => {
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  // A saved "sisma" one piece away from the push.
+  const game = new Game(1, true, "sisma", 30);
+  game.pushIn = 1;
+  const saved = JSON.stringify({ mode: "sisma", game: game.save() });
+  await page.addInitScript((value) => {
+    if (sessionStorage.getItem("e2e")) return;
+    sessionStorage.setItem("e2e", "1");
+    localStorage.clear();
+    localStorage.setItem("incastro:game", value);
+  }, saved);
+  await page.goto("/");
+  await expect(page.locator("#mode")).toHaveText("Sisma · Medio");
+  await page.keyboard.press("Space"); // first key only resumes
+  await page.keyboard.press("Space");
+  await expect(page.locator("#toast")).toHaveText(/Scossa!|Catena/);
+  await expect(board(page)).toHaveAttribute("data-push-in", "8");
 });
 
 test("scavo: clearing the last stone wins and sets the record", async ({ page }) => {

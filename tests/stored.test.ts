@@ -62,6 +62,15 @@ describe("stored", () => {
     expect(game.chainRows).toBe(0);
   });
 
+  it("a sisma game goes through as such, and only with its own mode", () => {
+    const saved = new Game(5, true, "sisma", 40).save();
+    const state = { mode: "sisma", game: saved };
+    expect(parseSavedState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+    expect(parseSavedState({ mode: "frana", game: saved })).toBeUndefined();
+    expect(parseSavedState({ mode: "sisma", game: { ...saved, depth: 7 } })).toBeUndefined();
+    expect(parseSavedState({ mode: "sisma", game: { ...saved, reserve: undefined } })).toBeUndefined();
+  });
+
   it("rejects corrupted games", () => {
     const game = new Game(5).save();
     expect(parseSavedState({ mode: "free", game: { ...game, uid: game.uid.slice(1) } })).toBeUndefined();
@@ -129,6 +138,16 @@ describe("records", () => {
     // Written back with v: 2, they are read as new ones.
     addScavo(records, 30, 70, "2026-11-22", "frana");
     expect(parseRecords(JSON.parse(JSON.stringify(records))).frana).toEqual({ 30: { pieces: 70, day: "2026-11-22" } });
+  });
+
+  it("sisma has its own records, apart from frana", () => {
+    const records = parseRecords({
+      v: 2,
+      sisma: { 40: { pieces: 120, day: "2026-11-28" }, 7: { pieces: 1, day: "2026-11-28" } },
+    });
+    expect(records.sisma).toEqual({ 40: { pieces: 120, day: "2026-11-28" } });
+    expect(addScavo(records, 40, 110, "2026-11-28", "sisma")).toBe(true);
+    expect(records.frana).toEqual({});
   });
 
   it("daily keeps the best of the day", () => {

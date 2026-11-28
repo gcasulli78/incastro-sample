@@ -1,5 +1,5 @@
 /** The page: game loop, overlay, buttons, saving, records, theme. */
-import { type EndReason, FRANA_DEPTHS, Game, type GameEvent, type Rules, SCAVO_DEPTHS } from "./game";
+import { type EndReason, FRANA_DEPTHS, Game, type GameEvent, isPile, type Rules, SCAVO_DEPTHS } from "./game";
 import { attachKeyboard, type KeyActions } from "./input-keyboard";
 import { attachTouch } from "./input-touch";
 import { addDaily, addRanked, addScavo } from "./records";
@@ -36,7 +36,7 @@ function clock(ms: number, up = false): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** "scavo" and "frana" difficulty names, by rows of stone. */
+/** "scavo", "frana" and "sisma" difficulty names, by rows of stone. */
 const DEPTH_NAMES: Record<number, string> = {
   4: "Facile",
   7: "Medio",
@@ -46,8 +46,12 @@ const DEPTH_NAMES: Record<number, string> = {
   40: "Difficile",
 };
 /** The modes with stone to clear: their names, and the depths they offer. */
-const DIG_MODES = { scavo: { name: "Scavo", depths: SCAVO_DEPTHS }, frana: { name: "Frana", depths: FRANA_DEPTHS } };
-const isDig = (mode: string): mode is keyof typeof DIG_MODES => mode === "scavo" || mode === "frana";
+const DIG_MODES = {
+  scavo: { name: "Scavo", depths: SCAVO_DEPTHS },
+  frana: { name: "Frana", depths: FRANA_DEPTHS },
+  sisma: { name: "Sisma", depths: FRANA_DEPTHS },
+};
+const isDig = (mode: string): mode is keyof typeof DIG_MODES => mode === "scavo" || mode === "frana" || mode === "sisma";
 const depthName = (depth: number) => DEPTH_NAMES[depth] ?? `${depth} righe`;
 
 const END_TITLES: Record<EndReason, string> = {
@@ -190,10 +194,10 @@ export function startApp(): void {
     wrap.dataset.rot = a ? String(a.rot) : "";
     // The pieces in play and coming next, for the UI tests.
     wrap.dataset.pieces = [a?.kind ?? "", ...game.preview].join(",");
-    // "frana": pieces left before the pile pushes, holes of the next row of stone.
-    const frana = game.rules === "frana";
-    wrap.dataset.pushIn = frana ? String(game.pushIn) : "";
-    wrap.dataset.nextHoles = frana ? (game.reserve[0]?.join(",") ?? "") : "";
+    // "frana", "sisma": pieces left before the pile pushes, holes of the next row of stone.
+    const pile = isPile(game.rules);
+    wrap.dataset.pushIn = pile ? String(game.pushIn) : "";
+    wrap.dataset.nextHoles = pile ? (game.reserve[0]?.join(",") ?? "") : "";
   };
 
   let toastTimer = 0;
@@ -251,7 +255,7 @@ export function startApp(): void {
     if (game.rules === "lampo")
       return `Punti ${fmt(game.score)} · Righe ${fmt(game.lines)} · Durata ${clock(game.elapsedMs, true)}`;
     if (!isDig(game.rules)) return `Punti ${fmt(game.score)} · Righe ${fmt(game.lines)} · Livello ${game.level}`;
-    // "frana": the pieces given back by the chains, when there are any.
+    // "frana", "sisma": the pieces given back by the chains, when there are any.
     const given = game.chainRows ? ` (${fmt(game.pieces)} − ${fmt(game.chainRows)} di catena)` : "";
     if (reason === "done") return `Pezzi ${fmt(game.usedPieces)}${given} · Righe ${fmt(game.lines)}`;
     const stone = game.stoneLeft;
@@ -293,9 +297,9 @@ export function startApp(): void {
     overDialog.focus();
   };
 
-  /** "frana": the pieces a chain gives back, "−1 pezzo", "−2 pezzi". */
+  /** "frana", "sisma": the pieces a chain gives back, "−1 pezzo", "−2 pezzi". */
   const givenBack = (event: { rows: number; chain: boolean }) =>
-    game.rules === "frana" && event.chain ? ` −${event.rows} ${event.rows === 1 ? "pezzo" : "pezzi"}` : "";
+    isPile(game.rules) && event.chain ? ` −${event.rows} ${event.rows === 1 ? "pezzo" : "pezzi"}` : "";
   const handle = (event: GameEvent) => {
     if (event.type === "clear")
       showToast(
@@ -306,7 +310,8 @@ export function startApp(): void {
     else if (event.type === "push") {
       renderer.rise(reduceMotion.matches);
       const busy = performance.now() - toastAt < 700;
-      window.setTimeout(() => showToast("La frana sale"), busy ? 700 : 0);
+      const text = game.rules === "sisma" ? "Scossa!" : "La frana sale";
+      window.setTimeout(() => showToast(text), busy ? 700 : 0);
     } else if (event.type === "level")
       window.setTimeout(
         () => showToast(`Livello ${event.level}`, event.pentominoes ? "Arrivano i pezzi da cinque" : undefined),
@@ -363,7 +368,7 @@ export function startApp(): void {
   chooseDialog.addEventListener("close", () => {
     const choice = chooseDialog.returnValue;
     if (choice === "free" || choice === "lampo") newGame(choice);
-    // "scavo-7", "frana-30": the mode and its depth.
+    // "scavo-7", "frana-30", "sisma-40": the mode and its depth.
     const [dig, n] = choice.split("-");
     const depth = Number(n);
     if (dig && isDig(dig) && (DIG_MODES[dig].depths as readonly number[]).includes(depth)) newGame(dig, depth);
@@ -434,7 +439,7 @@ export function startApp(): void {
           )
         : "Nessuna partita lampo finita.",
     );
-    for (const key of ["scavo", "frana"] as const) {
+    for (const key of ["scavo", "frana", "sisma"] as const) {
       const { name, depths } = DIG_MODES[key];
       const done = depths.filter((d) => records[key][d]);
       section(

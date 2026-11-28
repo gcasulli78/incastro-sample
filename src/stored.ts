@@ -7,7 +7,7 @@ import { type Active, FRANA_DEPTHS, FRANA_PUSH, type SavedGame, SCAVO_DEPTHS } f
 import { STONE_KIND } from "./pieces";
 
 export type Theme = "auto" | "light" | "dark";
-export type Mode = "free" | "daily" | "lampo" | "scavo" | "frana";
+export type Mode = "free" | "daily" | "lampo" | "scavo" | "frana" | "sisma";
 
 export interface Settings {
   theme: Theme;
@@ -46,6 +46,8 @@ export interface Records {
   scavo: Record<string, ScavoEntry>;
   /** "frana": the same (pieces less the rows of the chains), by difficulty. */
   frana: Record<string, ScavoEntry>;
+  /** "sisma": the same, by difficulty. */
+  sisma: Record<string, ScavoEntry>;
   /** Best score of each daily game, by day. */
   daily: Record<string, number>;
 }
@@ -89,18 +91,18 @@ function parseGame(raw: unknown): SavedGame | undefined {
     return undefined;
   if (typeof over !== "boolean") return undefined;
   const { rules } = raw;
-  if (rules !== undefined && rules !== "lampo" && rules !== "scavo" && rules !== "frana") return undefined;
+  if (rules !== undefined && rules !== "lampo" && rules !== "scavo" && rules !== "frana" && rules !== "sisma") return undefined;
   if (rules === "lampo" && (!isInt(raw.timeMs, 0, BIG) || !isInt(raw.elapsedMs, 0, BIG))) return undefined;
-  const depths: readonly unknown[] = rules === "frana" ? FRANA_DEPTHS : SCAVO_DEPTHS;
-  if ((rules === "scavo" || rules === "frana") && (!depths.includes(raw.depth) || !isInt(raw.pieces, 0, BIG))) return undefined;
+  const pile = rules === "frana" || rules === "sisma";
+  const depths: readonly unknown[] = pile ? FRANA_DEPTHS : SCAVO_DEPTHS;
+  if ((rules === "scavo" || pile) && (!depths.includes(raw.depth) || !isInt(raw.pieces, 0, BIG))) return undefined;
   const reserve = raw.reserve;
   const holesOk = (v: unknown) => Array.isArray(v) && v.length >= 1 && v.length < COLS && v.every((c) => isInt(c, 0, COLS - 1));
-  if (rules === "frana" && (!Array.isArray(reserve) || reserve.length > (raw.depth as number) || !reserve.every(holesOk)))
-    return undefined;
+  if (pile && (!Array.isArray(reserve) || reserve.length > (raw.depth as number) || !reserve.every(holesOk))) return undefined;
   // Absent in the "frana" games saved before 0.3.0.
   const { pushIn, chainRows } = raw;
-  if (rules === "frana" && pushIn !== undefined && !isInt(pushIn, 0, Math.max(...FRANA_PUSH))) return undefined;
-  if (rules === "frana" && chainRows !== undefined && !isInt(chainRows, 0, BIG)) return undefined;
+  if (pile && pushIn !== undefined && !isInt(pushIn, 0, Math.max(...FRANA_PUSH))) return undefined;
+  if (pile && chainRows !== undefined && !isInt(chainRows, 0, BIG)) return undefined;
   const game: SavedGame = {
     v: 1,
     uid: uid as number[],
@@ -116,7 +118,7 @@ function parseGame(raw: unknown): SavedGame | undefined {
   };
   if (rules === "lampo") Object.assign(game, { rules, timeMs: raw.timeMs, elapsedMs: raw.elapsedMs });
   if (rules === "scavo") Object.assign(game, { rules, depth: raw.depth, pieces: raw.pieces });
-  if (rules === "frana") {
+  if (pile) {
     Object.assign(game, { rules, depth: raw.depth, pieces: raw.pieces, reserve });
     if (pushIn !== undefined) game.pushIn = pushIn as number;
     if (chainRows !== undefined) game.chainRows = chainRows as number;
@@ -129,7 +131,8 @@ export function parseSavedState(raw: unknown): SavedState | undefined {
   const game = parseGame(raw.game);
   if (!game) return undefined;
   // The mode and the rules of the game must agree.
-  const special = raw.mode === "lampo" || raw.mode === "scavo" || raw.mode === "frana" ? raw.mode : undefined;
+  const special =
+    raw.mode === "lampo" || raw.mode === "scavo" || raw.mode === "frana" || raw.mode === "sisma" ? raw.mode : undefined;
   if (special !== game.rules) return undefined;
   if (raw.mode === "daily") return isDay(raw.day) ? { mode: "daily", day: raw.day, game } : undefined;
   if (special) return { mode: special, game };
@@ -137,7 +140,7 @@ export function parseSavedState(raw: unknown): SavedState | undefined {
 }
 
 export function parseRecords(raw: unknown): Records {
-  const records: Records = { v: 2, best: [], lampo: [], scavo: {}, frana: {}, daily: {} };
+  const records: Records = { v: 2, best: [], lampo: [], scavo: {}, frana: {}, sisma: {}, daily: {} };
   if (!isObject(raw)) return records;
   for (const key of ["best", "lampo"] as const) {
     const list = raw[key];
@@ -151,6 +154,7 @@ export function parseRecords(raw: unknown): Records {
   for (const [key, depths] of [
     ["scavo", SCAVO_DEPTHS],
     ["frana", FRANA_DEPTHS],
+    ["sisma", FRANA_DEPTHS],
   ] as const) {
     const saved = raw[key];
     if (!isObject(saved) || (key === "frana" && raw.v !== 2)) continue;

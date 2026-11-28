@@ -1,4 +1,4 @@
-/** Records: the best free, "lampo", "scavo" and "frana" games and the best score of each daily game. DOM-free. */
+/** Records: the best free, "lampo", "scavo", "frana" and "sisma" games and the best score of each daily game. DOM-free. */
 import { MAX_BEST, MAX_DAYS, type RecordEntry, type Records } from "./stored";
 
 /** Adds a finished free or "lampo" game to its ranking; returns its position if it entered it. */
@@ -10,13 +10,13 @@ export function addRanked(records: Records, list: "best" | "lampo", entry: Recor
   return rank >= 0 ? rank : undefined;
 }
 
-/** Adds a "scavo" or "frana" game that cleared the stone; true if it used fewer pieces than the record. */
+/** Adds a "scavo", "frana" or "sisma" game that cleared the stone; true if it used fewer pieces than the record. */
 export function addScavo(
   records: Records,
   depth: number,
   pieces: number,
   day: string,
-  list: "scavo" | "frana" = "scavo",
+  list: "scavo" | "frana" | "sisma" = "scavo",
 ): boolean {
   const previous = records[list][depth];
   if (previous && previous.pieces <= pieces) return false;

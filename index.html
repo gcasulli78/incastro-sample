@@ -50,34 +50,44 @@
         </button>
       </section>
 
-      <p class="help">
-        Il campo è un cilindro: un pezzo che esce da un lato rientra dall'altro, e la vista lo segue.
-        Completa una riga per toglierla. Dal livello 5 arrivano anche pezzi da cinque.
-        In alto: <strong>⊕</strong> nuova partita (classica, lampo, scavo o frana), <strong>calendario</strong> partita del giorno.
-      </p>
-      <p class="help">
-        <strong>Lampo:</strong> hai 90 secondi e i pezzi partono già veloci. Ogni riga completata aggiunge secondi
-        (più righe insieme, più secondi); la velocità cresce ogni 30 secondi.
-      </p>
-      <p class="help">
-        <strong>Scavo:</strong> il campo parte con righe di pietra grigia (4, 7 o 10 secondo il livello). Toglile tutte
-        completando le righe: il record è il numero di pezzi usati, meno sono meglio è. Qui i blocchi rimasti cadono
-        finché non poggiano su qualcosa, e se completano altre righe anche quelle spariscono, a catena.
-      </p>
-      <p class="help">
-        <strong>Frana:</strong> come lo scavo, ma la pietra è profonda (20, 30 o 40 righe) e piena di buchi: quando ne togli
-        una riga, un'altra sale dal fondo. Ogni pezzo appena posato si sgretola e i suoi quadratini cadono nei buchi sotto.
-        La frana spinge: ogni 10, 8 o 6 pezzi sale da sola una riga (sotto il campo vedi quella in arrivo e i pezzi che
-        mancano), e se la pietra arriva in cima hai perso. Ogni riga tolta a catena ti restituisce un pezzo.
-      </p>
-      <p class="help">
-        <strong>Con il dito:</strong> trascina di lato per spostare, tocca per ruotare, scorri in su per ruotare al contrario,
-        trascina in giù per scendere più veloce, tocca <strong>Giù</strong> sotto il campo per farlo cadere.
-      </p>
-      <p class="help">
-        <strong>Da tastiera:</strong> ← → per spostare, ↑ o X per ruotare, Z per ruotare al contrario, ↓ per scendere,
-        Spazio per far cadere, P o Esc per la pausa.
-      </p>
+      <details class="rules" id="rules">
+        <summary>Regole e comandi</summary>
+        <div class="rules-body">
+          <p class="help">
+            Il campo è un cilindro: un pezzo che esce da un lato rientra dall'altro, e la vista lo segue.
+            Completa una riga per toglierla. Dal livello 5 arrivano anche pezzi da cinque.
+            In alto: <strong>⊕</strong> nuova partita (classica, lampo, scavo, frana o sisma), <strong>calendario</strong> partita del giorno.
+          </p>
+          <p class="help">
+            <strong>Lampo:</strong> hai 90 secondi e i pezzi partono già veloci. Ogni riga completata aggiunge secondi
+            (più righe insieme, più secondi); la velocità cresce ogni 30 secondi.
+          </p>
+          <p class="help">
+            <strong>Scavo:</strong> il campo parte con righe di pietra grigia (4, 7 o 10 secondo il livello). Toglile tutte
+            completando le righe: il record è il numero di pezzi usati, meno sono meglio è. Qui i blocchi rimasti cadono
+            finché non poggiano su qualcosa, e se completano altre righe anche quelle spariscono, a catena.
+          </p>
+          <p class="help">
+            <strong>Frana:</strong> come lo scavo, ma la pietra è profonda (20, 30 o 40 righe) e piena di buchi: quando ne togli
+            una riga, un'altra sale dal fondo. Ogni pezzo appena posato si sgretola e i suoi quadratini cadono nei buchi sotto.
+            La frana spinge: ogni 10, 8 o 6 pezzi sale da sola una riga (sotto il campo vedi quella in arrivo e i pezzi che
+            mancano), e se la pietra arriva in cima hai perso. Ogni riga tolta a catena ti restituisce un pezzo.
+          </p>
+          <p class="help">
+            <strong>Sisma:</strong> come la frana, ma i pezzi restano interi quando li posi: un pezzo che copre un buco lo
+            lascia vuoto sotto. Si sgretolano tutti insieme quando togli una riga e quando la pietra sale, che scuote il campo:
+            prepara i pezzi sopra i buchi e la scossa può farli cadere a catena.
+          </p>
+          <p class="help">
+            <strong>Con il dito:</strong> trascina di lato per spostare, tocca per ruotare, scorri in su per ruotare al contrario,
+            trascina in giù per scendere più veloce, tocca <strong>Giù</strong> sotto il campo per farlo cadere.
+          </p>
+          <p class="help">
+            <strong>Da tastiera:</strong> ← → per spostare, ↑ o X per ruotare, Z per ruotare al contrario, ↓ per scendere,
+            Spazio per far cadere, P o Esc per la pausa.
+          </p>
+        </div>
+      </details>
       <p class="help version" id="version"></p>
     </main>
 
@@ -110,6 +120,14 @@
             <button class="btn" value="frana-20">Facile</button>
             <button class="btn" value="frana-30">Medio</button>
             <button class="btn" value="frana-40">Difficile</button>
+          </div>
+        </div>
+        <div class="choice" role="group" aria-labelledby="sisma-title">
+          <strong id="sisma-title">Sisma</strong><span>Come la frana, ma i pezzi restano interi: si sgretolano tutti quando la pietra sale e scuote il campo.</span>
+          <div class="levels">
+            <button class="btn" value="sisma-20">Facile</button>
+            <button class="btn" value="sisma-30">Medio</button>
+            <button class="btn" value="sisma-40">Difficile</button>
           </div>
         </div>
         <button class="btn" value="cancel">Annulla</button>

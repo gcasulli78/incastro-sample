@@ -21,8 +21,13 @@ export interface Active {
  * "frana": like "scavo", with many more holes, a deep pile of stone that rises as it is cleared and
  * every few pieces on its own, the squares of every piece falling on their own like sand, and rows
  * cleared by a chain giving a piece back.
+ * "sisma": like "frana", but pieces stay whole when they land; they all crumble when a row is
+ * cleared and when the pile pushes (the field is shaken).
  */
-export type Rules = "classic" | "lampo" | "scavo" | "frana";
+export type Rules = "classic" | "lampo" | "scavo" | "frana" | "sisma";
+
+/** The modes with the deep pile of stone below the field, the push and the chains giving pieces back. */
+export const isPile = (rules: Rules): rules is "frana" | "sisma" => rules === "frana" || rules === "sisma";
 
 /** Why a game ended: the field filled up, the clock ran out ("lampo"), the stone is gone ("scavo"). */
 export type EndReason = "field" | "time" | "done";
@@ -33,7 +38,7 @@ export type GameEvent =
   | { type: "clear"; rows: number; name: string; points: number; seconds: number; chain: boolean }
   /** pentominoes: from this level the pentominoes come in (announced to the player). */
   | { type: "level"; level: number; pentominoes: boolean }
-  /** "frana": a row of stone came up on its own (the pile pushes). */
+  /** "frana", "sisma": a row of stone came up on its own (the pile pushes; in "sisma" it shakes). */
   | { type: "push" }
   | { type: "over"; reason: EndReason };
 
@@ -59,12 +64,12 @@ export const LAMPO_BONUS_S = [0, 2, 5, 9, 14, 20];
 /** "scavo": rows of stone per difficulty (easy, medium, hard). */
 export const SCAVO_DEPTHS = [4, 7, 10] as const;
 
-/** "frana": rows of stone in all per difficulty, how many are on the field at once, holes per row. */
+/** "frana", "sisma": rows of stone in all per difficulty, how many are on the field at once, holes per row. */
 export const FRANA_DEPTHS = [20, 30, 40] as const;
 export const FRANA_VISIBLE = 8;
 export const FRANA_HOLES_MIN = 3;
 export const FRANA_HOLES_MAX = 5;
-/** "frana": every how many pieces a row of stone comes up on its own, per difficulty. */
+/** "frana", "sisma": every how many pieces a row of stone comes up on its own, per difficulty. */
 export const FRANA_PUSH = [10, 8, 6] as const;
 
 /** "frana": the pieces between two pushes at a depth. */
@@ -102,14 +107,14 @@ export interface SavedGame {
   clearing: number[] | null;
   over: boolean;
   /** Only in "lampo" and "scavo" games (absent in the classic ones, also in older saves). */
-  rules?: "lampo" | "scavo" | "frana";
+  rules?: "lampo" | "scavo" | "frana" | "sisma";
   timeMs?: number;
   elapsedMs?: number;
   depth?: number;
   pieces?: number;
-  /** "frana": the rows of stone still below the field, as lists of hole columns, next first. */
+  /** "frana", "sisma": the rows of stone still below the field, as lists of hole columns, next first. */
   reserve?: number[][];
-  /** "frana": pieces left before the next push, rows cleared by chains (absent in older saves). */
+  /** "frana", "sisma": pieces left before the next push, rows cleared by chains (absent in older saves). */
   pushIn?: number;
   chainRows?: number;
 }
@@ -130,11 +135,11 @@ export class Game {
   /** "scavo": rows of stone at the start, pieces locked so far. */
   depth = 0;
   pieces = 0;
-  /** "frana": rows of stone still to come up from below (hole columns of each). */
+  /** "frana", "sisma": rows of stone still to come up from below (hole columns of each). */
   reserve: number[][] = [];
-  /** "frana": pieces left before a row of stone comes up on its own. */
+  /** "frana", "sisma": pieces left before a row of stone comes up on its own. */
   pushIn = 0;
-  /** "frana": rows cleared by chains, each one gives a piece back. */
+  /** "frana", "sisma": rows cleared by chains, each one gives a piece back. */
   chainRows = 0;
 
   private bag: Bag;
@@ -155,7 +160,7 @@ export class Game {
       this.depth = depth;
       this.dig(new Rng((seed ^ 0x9e3779b9) >>> 0));
     }
-    if (rules === "frana" && start) {
+    if (isPile(rules) && start) {
       this.depth = depth;
       const rng = new Rng((seed ^ 0x85ebca6b) >>> 0);
       this.reserve = Array.from({ length: depth }, () => {
@@ -183,12 +188,12 @@ export class Game {
       game.timeMs = data.timeMs ?? LAMPO_START_MS;
       game.elapsedMs = data.elapsedMs ?? 0;
     }
-    if (data.rules === "scavo" || data.rules === "frana") {
+    if (data.rules === "scavo" || isPile(game.rules)) {
       game.depth = data.depth ?? 0;
       game.pieces = data.pieces ?? 0;
       game.reserve = (data.reserve ?? []).map((holes) => [...holes]);
     }
-    if (data.rules === "frana") {
+    if (isPile(game.rules)) {
       game.pushIn = data.pushIn ?? franaPushEvery(game.depth);
       game.chainRows = data.chainRows ?? 0;
     }
@@ -217,10 +222,10 @@ export class Game {
     };
     if (this.rules === "lampo") Object.assign(data, { rules: "lampo", timeMs: this.timeMs, elapsedMs: this.elapsedMs });
     if (this.rules === "scavo") Object.assign(data, { rules: "scavo", depth: this.depth, pieces: this.pieces });
-    if (this.rules === "frana") {
+    if (isPile(this.rules)) {
       const reserve = this.reserve.map((holes) => [...holes]);
       const { depth, pieces, pushIn, chainRows } = this;
-      Object.assign(data, { rules: "frana", depth, pieces, reserve, pushIn, chainRows });
+      Object.assign(data, { rules: this.rules, depth, pieces, reserve, pushIn, chainRows });
     }
     return data;
   }
@@ -249,12 +254,12 @@ export class Game {
     return r;
   }
 
-  /** The pieces that count for the record: in "frana" the rows of the chains give pieces back. */
+  /** The pieces that count for the record: in "frana" and "sisma" the rows of the chains give pieces back. */
   get usedPieces(): number {
     return Math.max(0, this.pieces - this.chainRows);
   }
 
-  /** "frana": the pieces between two pushes. */
+  /** "frana", "sisma": the pieces between two pushes. */
   get pushEvery(): number {
     return franaPushEvery(this.depth);
   }
@@ -264,11 +269,13 @@ export class Game {
   }
 
   /**
-   * Between two pieces. "frana": when the count of pieces is over, a row of stone comes up on its
-   * own (if the pile below has any left); if that pushes something out at the top, the game is lost.
+   * Between two pieces. "frana", "sisma": when the count of pieces is over, a row of stone comes up
+   * on its own (if the pile below has any left); if that pushes something out at the top, the game is
+   * lost. "sisma": the push shakes the field, every piece crumbles, and the rows completed this way
+   * clear as a chain (the new piece comes after it).
    */
   private next(): void {
-    if (this.rules === "frana" && this.pushIn <= 0) {
+    if (isPile(this.rules) && this.pushIn <= 0) {
       this.pushIn = this.pushEvery;
       if (this.reserve.length) {
         if (!this.raise()) {
@@ -276,6 +283,14 @@ export class Game {
           return;
         }
         this.events.push({ type: "push" });
+        if (this.rules === "sisma") {
+          this.field.settleCells();
+          const full = this.field.fullRows();
+          if (full.length) {
+            this.clearRows(full, true);
+            return;
+          }
+        }
       }
     }
     this.spawn();
@@ -323,13 +338,13 @@ export class Game {
     }
   }
 
-  /** Rows of stone left, on the field and below it ("scavo", "frana"). */
+  /** Rows of stone left, on the field and below it ("scavo", "frana", "sisma"). */
   get stoneLeft(): number {
     return this.field.stoneRows() + this.reserve.length;
   }
 
   /**
-   * "frana": the next row of stone comes up from below, pushing everything up one row. False if
+   * "frana", "sisma": the next row of stone comes up from below, pushing everything up one row. False if
    * that pushes something out at the top (the game is lost).
    */
   private raise(): boolean {
@@ -429,14 +444,14 @@ export class Game {
     const shape = this.shape()!;
     const inside = this.field.place(shape, a.r, a.c, a.kind, this.nextUid++);
     this.pieces++;
-    if (this.rules === "frana") this.pushIn--;
+    if (isPile(this.rules)) this.pushIn--;
     this.spawnCol = wrapCol(a.c + Math.floor((shape.w - 1) / 2));
     this.active = null;
     if (!inside) {
       this.endGame();
       return;
     }
-    // "frana": the piece crumbles, its squares fall into the holes below.
+    // "frana": the piece crumbles, its squares fall into the holes below ("sisma": it stays whole).
     if (this.rules === "frana") this.field.settleCells();
     const full = this.field.fullRows();
     if (full.length === 0) {
@@ -452,7 +467,7 @@ export class Game {
     const points = (CLEAR_POINTS[full.length] ?? CLEAR_POINTS.at(-1)!) * before;
     this.score += points;
     this.lines += full.length;
-    if (chain && this.rules === "frana") this.chainRows += full.length;
+    if (chain && isPile(this.rules)) this.chainRows += full.length;
     const seconds = this.rules === "lampo" ? (LAMPO_BONUS_S[full.length] ?? LAMPO_BONUS_S.at(-1)!) : 0;
     this.timeMs += seconds * 1000;
     this.events.push({ type: "clear", rows: full.length, name: CLEAR_NAMES[full.length] ?? "", points, seconds, chain });
@@ -485,8 +500,8 @@ export class Game {
       if (this.clearMs > 0) return;
       this.field.removeRows(this.clearing);
       this.clearing = null;
-      if (this.rules === "scavo" || this.rules === "frana") {
-        // The blocks (squares in "frana") left fall; if they complete rows, these go too (a chain),
+      if (this.rules === "scavo" || isPile(this.rules)) {
+        // The blocks (squares in "frana" and "sisma") left fall; if they complete rows, these go too (a chain),
         // without a new piece.
         if (this.rules === "scavo") this.field.settle();
         else this.field.settleCells();
@@ -495,8 +510,8 @@ export class Game {
           this.clearRows(full, true);
           return;
         }
-        // "frana": new stone comes up from below, to keep the field as deep as before.
-        while (this.rules === "frana" && this.reserve.length && this.field.stoneRows() < FRANA_VISIBLE) {
+        // "frana", "sisma": new stone comes up from below, to keep the field as deep as before.
+        while (isPile(this.rules) && this.reserve.length && this.field.stoneRows() < FRANA_VISIBLE) {
           if (!this.raise()) {
             this.endGame();
             return;
