@@ -47,6 +47,21 @@ describe("stored", () => {
     expect(parseSavedState({ mode: "frana", game: { ...saved, reserve: undefined } })).toBeUndefined();
   });
 
+  it("frana: the count of the push and the chain rows are checked, absent in older saves", () => {
+    const saved = new Game(5, true, "frana", 30).save();
+    expect(saved.pushIn).toBe(8);
+    expect(saved.chainRows).toBe(0);
+    expect(parseSavedState({ mode: "frana", game: { ...saved, pushIn: 99 } })).toBeUndefined();
+    expect(parseSavedState({ mode: "frana", game: { ...saved, pushIn: -1 } })).toBeUndefined();
+    expect(parseSavedState({ mode: "frana", game: { ...saved, chainRows: 1.5 } })).toBeUndefined();
+    const { pushIn: _p, chainRows: _c, ...old } = saved;
+    const state = parseSavedState({ mode: "frana", game: old });
+    expect(state?.game.pushIn).toBeUndefined();
+    const game = Game.restore(state!.game);
+    expect(game.pushIn).toBe(8);
+    expect(game.chainRows).toBe(0);
+  });
+
   it("rejects corrupted games", () => {
     const game = new Game(5).save();
     expect(parseSavedState({ mode: "free", game: { ...game, uid: game.uid.slice(1) } })).toBeUndefined();
@@ -94,10 +109,26 @@ describe("records", () => {
   });
 
   it("frana has its own records, apart from scavo", () => {
-    const records = parseRecords({ frana: { 30: { pieces: 90, day: "2026-11-21" }, 4: { pieces: 1, day: "2026-11-21" } } });
+    const records = parseRecords({ v: 2, frana: { 30: { pieces: 90, day: "2026-11-21" }, 4: { pieces: 1, day: "2026-11-21" } } });
     expect(records.frana).toEqual({ 30: { pieces: 90, day: "2026-11-21" } });
     expect(addScavo(records, 30, 80, "2026-11-21", "frana")).toBe(true);
     expect(records.scavo).toEqual({});
+  });
+
+  it("the frana records of before 0.3.0 (other rules) are dropped, the others stay", () => {
+    const old = {
+      best: [{ score: 500, lines: 4, day: "2026-11-21" }],
+      scavo: { 7: { pieces: 30, day: "2026-11-21" } },
+      frana: { 30: { pieces: 90, day: "2026-11-21" } },
+    };
+    const records = parseRecords(old);
+    expect(records.v).toBe(2);
+    expect(records.frana).toEqual({});
+    expect(records.scavo).toEqual({ 7: { pieces: 30, day: "2026-11-21" } });
+    expect(records.best).toHaveLength(1);
+    // Written back with v: 2, they are read as new ones.
+    addScavo(records, 30, 70, "2026-11-22", "frana");
+    expect(parseRecords(JSON.parse(JSON.stringify(records))).frana).toEqual({ 30: { pieces: 70, day: "2026-11-22" } });
   });
 
   it("daily keeps the best of the day", () => {

@@ -18,8 +18,9 @@ export interface Active {
 /**
  * "lampo": against the clock, every clear adds seconds, the speed grows with time.
  * "scavo": the field starts with rows of stone to clear, with as few pieces as possible.
- * "frana": like "scavo", with many more holes, a deep pile of stone that rises as it is cleared, and
- * the squares of every piece falling on their own like sand.
+ * "frana": like "scavo", with many more holes, a deep pile of stone that rises as it is cleared and
+ * every few pieces on its own, the squares of every piece falling on their own like sand, and rows
+ * cleared by a chain giving a piece back.
  */
 export type Rules = "classic" | "lampo" | "scavo" | "frana";
 
@@ -32,6 +33,8 @@ export type GameEvent =
   | { type: "clear"; rows: number; name: string; points: number; seconds: number; chain: boolean }
   /** pentominoes: from this level the pentominoes come in (announced to the player). */
   | { type: "level"; level: number; pentominoes: boolean }
+  /** "frana": a row of stone came up on its own (the pile pushes). */
+  | { type: "push" }
   | { type: "over"; reason: EndReason };
 
 /** Time on the ground before a piece locks, and how many moves can postpone it. */
@@ -61,6 +64,13 @@ export const FRANA_DEPTHS = [20, 30, 40] as const;
 export const FRANA_VISIBLE = 8;
 export const FRANA_HOLES_MIN = 3;
 export const FRANA_HOLES_MAX = 5;
+/** "frana": every how many pieces a row of stone comes up on its own, per difficulty. */
+export const FRANA_PUSH = [10, 8, 6] as const;
+
+/** "frana": the pieces between two pushes at a depth. */
+export function franaPushEvery(depth: number): number {
+  return FRANA_PUSH[(FRANA_DEPTHS as readonly number[]).indexOf(depth)] ?? FRANA_PUSH[0];
+}
 
 /** Tests for a rotation: same place, then sideways, then one row up. */
 const KICKS: readonly (readonly [number, number])[] = [
@@ -99,6 +109,9 @@ export interface SavedGame {
   pieces?: number;
   /** "frana": the rows of stone still below the field, as lists of hole columns, next first. */
   reserve?: number[][];
+  /** "frana": pieces left before the next push, rows cleared by chains (absent in older saves). */
+  pushIn?: number;
+  chainRows?: number;
 }
 
 export class Game {
@@ -119,6 +132,10 @@ export class Game {
   pieces = 0;
   /** "frana": rows of stone still to come up from below (hole columns of each). */
   reserve: number[][] = [];
+  /** "frana": pieces left before a row of stone comes up on its own. */
+  pushIn = 0;
+  /** "frana": rows cleared by chains, each one gives a piece back. */
+  chainRows = 0;
 
   private bag: Bag;
   private nextUid = 1;
@@ -146,6 +163,7 @@ export class Game {
         return rng.shuffle([...Array(COLS).keys()]).slice(0, count);
       });
       for (let i = 0; i < Math.min(FRANA_VISIBLE, depth); i++) this.raise();
+      this.pushIn = franaPushEvery(depth);
     }
     if (start) this.spawn();
   }
@@ -170,12 +188,16 @@ export class Game {
       game.pieces = data.pieces ?? 0;
       game.reserve = (data.reserve ?? []).map((holes) => [...holes]);
     }
+    if (data.rules === "frana") {
+      game.pushIn = data.pushIn ?? franaPushEvery(game.depth);
+      game.chainRows = data.chainRows ?? 0;
+    }
     if (data.clearing) {
       game.clearing = [...data.clearing];
       game.clearMs = CLEAR_MS;
     }
     if (game.active) game.lowestR = game.active.r;
-    else if (!game.clearing && !game.over) game.spawn();
+    else if (!game.clearing && !game.over) game.next();
     return game;
   }
 
@@ -197,7 +219,8 @@ export class Game {
     if (this.rules === "scavo") Object.assign(data, { rules: "scavo", depth: this.depth, pieces: this.pieces });
     if (this.rules === "frana") {
       const reserve = this.reserve.map((holes) => [...holes]);
-      Object.assign(data, { rules: "frana", depth: this.depth, pieces: this.pieces, reserve });
+      const { depth, pieces, pushIn, chainRows } = this;
+      Object.assign(data, { rules: "frana", depth, pieces, reserve, pushIn, chainRows });
     }
     return data;
   }
@@ -226,8 +249,36 @@ export class Game {
     return r;
   }
 
+  /** The pieces that count for the record: in "frana" the rows of the chains give pieces back. */
+  get usedPieces(): number {
+    return Math.max(0, this.pieces - this.chainRows);
+  }
+
+  /** "frana": the pieces between two pushes. */
+  get pushEvery(): number {
+    return franaPushEvery(this.depth);
+  }
+
   private get playing(): boolean {
     return !this.over && !this.clearing && this.active !== null;
+  }
+
+  /**
+   * Between two pieces. "frana": when the count of pieces is over, a row of stone comes up on its
+   * own (if the pile below has any left); if that pushes something out at the top, the game is lost.
+   */
+  private next(): void {
+    if (this.rules === "frana" && this.pushIn <= 0) {
+      this.pushIn = this.pushEvery;
+      if (this.reserve.length) {
+        if (!this.raise()) {
+          this.endGame();
+          return;
+        }
+        this.events.push({ type: "push" });
+      }
+    }
+    this.spawn();
   }
 
   private spawn(): void {
@@ -378,6 +429,7 @@ export class Game {
     const shape = this.shape()!;
     const inside = this.field.place(shape, a.r, a.c, a.kind, this.nextUid++);
     this.pieces++;
+    if (this.rules === "frana") this.pushIn--;
     this.spawnCol = wrapCol(a.c + Math.floor((shape.w - 1) / 2));
     this.active = null;
     if (!inside) {
@@ -388,7 +440,7 @@ export class Game {
     if (this.rules === "frana") this.field.settleCells();
     const full = this.field.fullRows();
     if (full.length === 0) {
-      this.spawn();
+      this.next();
       return;
     }
     this.clearRows(full, false);
@@ -400,6 +452,7 @@ export class Game {
     const points = (CLEAR_POINTS[full.length] ?? CLEAR_POINTS.at(-1)!) * before;
     this.score += points;
     this.lines += full.length;
+    if (chain && this.rules === "frana") this.chainRows += full.length;
     const seconds = this.rules === "lampo" ? (LAMPO_BONUS_S[full.length] ?? LAMPO_BONUS_S.at(-1)!) : 0;
     this.timeMs += seconds * 1000;
     this.events.push({ type: "clear", rows: full.length, name: CLEAR_NAMES[full.length] ?? "", points, seconds, chain });
@@ -454,7 +507,7 @@ export class Game {
           return;
         }
       }
-      this.spawn();
+      this.next();
       return;
     }
     if (!this.active) return;

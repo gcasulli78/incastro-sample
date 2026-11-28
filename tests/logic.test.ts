@@ -6,6 +6,7 @@ import {
   FRANA_DEPTHS,
   FRANA_HOLES_MAX,
   FRANA_HOLES_MIN,
+  FRANA_PUSH,
   FRANA_VISIBLE,
   fallInterval,
   Game,
@@ -533,12 +534,121 @@ describe("frana", () => {
     expect(f.at(0, 5)).toBe(0);
   });
 
+  /** Locks the active piece where it is: a vertical stick dropped in column c, on an empty field. */
+  const dropStick = (game: Game, c: number) => {
+    game.active = { kind: kind("I4"), rot: 1, r: 0, c };
+    game.hardDrop();
+  };
+
+  it("the pile pushes on its own every few pieces, by difficulty, between two pieces", () => {
+    FRANA_DEPTHS.forEach((depth, i) => {
+      const game = new Game(2, true, "frana", depth);
+      const every = FRANA_PUSH[i]!;
+      expect(game.pushIn).toBe(every);
+      const f = game.field;
+      f.uid.fill(0);
+      f.kind.fill(0);
+      const next = game.reserve[0]!;
+      for (let k = 1; k < every; k++) {
+        dropStick(game, 0);
+        f.uid.fill(0); // keeps the field empty, only the count matters
+        expect(game.pushIn).toBe(every - k);
+      }
+      expect(game.drain().some((e) => e.type === "push")).toBe(false);
+      const before = game.reserve.length;
+      dropStick(game, 0);
+      expect(game.drain()).toContainEqual({ type: "push" });
+      expect(game.reserve).toHaveLength(before - 1);
+      expect(holesOf(f, ROWS - 1)).toEqual([...next].sort((a, b) => a - b));
+      expect(game.pushIn).toBe(every);
+      // The new piece came after the push, so it does not overlap anything.
+      expect(game.active).not.toBeNull();
+      expect(game.field.fits(game.shape()!, game.active!.r, game.active!.c)).toBe(true);
+    });
+  });
+
+  it("a push waits for the end of a clear and its chains", () => {
+    const game = new Game(1, true, "frana", 20);
+    const f = game.field;
+    f.uid.fill(0);
+    game.reserve = [[0, 1, 2], [5]];
+    game.pushIn = 1;
+    // FRANA_VISIBLE rows of stone, as in a real game: the clear brings up only one from the pile.
+    for (let r = ROWS - FRANA_VISIBLE; r < ROWS - 1; r++) stone(f, 200 + r, r, [5]);
+    stone(f, 100, ROWS - 1, [2, 3, 4, 5, 6, 7, 8, 9]);
+    game.active = { kind: kind("I4"), rot: 0, r: 0, c: COLS - 2 };
+    game.hardDrop();
+    expect(game.clearing).not.toBeNull();
+    expect(game.drain().some((e) => e.type === "push")).toBe(false);
+    game.tick(CLEAR_MS);
+    // The cleared row is replaced from the pile, then the push brings up one more.
+    expect(game.drain()).toContainEqual({ type: "push" });
+    expect(game.reserve).toEqual([]);
+    expect(holesOf(f, ROWS - 1)).toEqual([5]);
+    expect(holesOf(f, ROWS - 2)).toEqual([0, 1, 2]);
+  });
+
+  it("a push that sends something out at the top loses the game", () => {
+    const game = new Game(1, true, "frana", 20);
+    const f = game.field;
+    f.uid.fill(0);
+    game.reserve = [[0]];
+    game.pushIn = 1;
+    stone(f, 300, 0, [6]); // stone on the top row (it never falls)
+    dropStick(game, 0);
+    expect(game.over).toBe(true);
+    expect(game.drain()).toContainEqual({ type: "over", reason: "field" });
+  });
+
+  it("with the pile below empty nothing comes up, the count starts again", () => {
+    const game = new Game(1, true, "frana", 20);
+    game.field.uid.fill(0);
+    game.reserve = [];
+    game.pushIn = 1;
+    dropStick(game, 0);
+    expect(game.drain().some((e) => e.type === "push")).toBe(false);
+    expect(game.pushIn).toBe(FRANA_PUSH[0]);
+  });
+
+  it("the rows cleared by a chain give pieces back", () => {
+    const game = new Game(1, true, "frana", 20);
+    const f = game.field;
+    f.uid.fill(0);
+    game.reserve = [];
+    const all = [...Array(COLS).keys()];
+    stone(
+      f,
+      100,
+      ROWS - 1,
+      all.filter((c) => c !== 6),
+    ); // a hole in 6, still empty
+    stone(
+      f,
+      101,
+      ROWS - 2,
+      all.filter((c) => c > 2),
+    ); // holes in 0, 1, 2
+    put(f, 102, [[ROWS - 3, 6]]); // a square resting on the stone above the hole in 6
+    // A three-long piece fills the holes of row ROWS - 2: one row by the piece.
+    game.active = { kind: kind("I3"), rot: 0, r: 0, c: 0 };
+    game.hardDrop();
+    expect(game.drain()).toContainEqual(expect.objectContaining({ type: "clear", rows: 1, chain: false }));
+    game.tick(CLEAR_MS);
+    // Row ROWS - 2 is gone, the square came down and fell into the hole in 6: a row by the chain.
+    expect(game.drain()).toContainEqual(expect.objectContaining({ type: "clear", rows: 1, chain: true }));
+    expect(game.chainRows).toBe(1);
+    expect(game.pieces).toBe(1);
+    expect(game.usedPieces).toBe(0);
+  });
+
   it("save and restore keep the pile below", () => {
     const game = new Game(3, true, "frana", 30);
     game.hardDrop();
     const copy = Game.restore(JSON.parse(JSON.stringify(game.save())));
     expect(copy.rules).toBe("frana");
     expect(copy.reserve).toEqual(game.reserve);
+    expect(copy.pushIn).toBe(game.pushIn);
+    expect(copy.chainRows).toBe(game.chainRows);
     expect(copy.stoneLeft).toBe(game.stoneLeft);
     expect(copy.save()).toEqual(game.save());
   });

@@ -159,6 +159,12 @@ h1 {
   cursor: pointer;
 }
 
+/* "frana": room under the field for the next row of stone and the count (STRIP_ROWS, render.ts). */
+.board-wrap[data-rules="frana"] {
+  width: min(100%, calc((100dvh - 250px) * 15 / 19.65));
+  aspect-ratio: 15 / 19.65;
+}
+
 #field {
   display: block;
   width: 100%;

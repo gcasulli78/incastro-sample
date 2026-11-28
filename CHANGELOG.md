@@ -1,5 +1,12 @@
 # Novità
 
+## 0.3.0
+
+- **Frana** cambia: la pietra ora spinge. Ogni 10 pezzi (Facile), 8 (Medio) o 6 (Difficile) sale da sola una riga dal fondo, anche se non hai tolto niente; se la pietra arriva in cima la partita è persa.
+- Sotto il campo spunta la prossima riga di pietra con i suoi buchi, e una fila di puntini mostra quanti pezzi mancano prima che salga; all'ultimo pezzo la riga lampeggia. Quando sale compare "La frana sale".
+- Nella Frana ogni riga tolta a catena restituisce un pezzo ("Catena · Doppia! −2 pezzi"): il record conta i pezzi posati meno le righe di catena.
+- Con le regole nuove i vecchi record della Frana sono stati cancellati; quelli delle altre modalità restano.
+
 ## 0.2.0
 
 - La vista non si sposta più quando il pezzo ruota o si muove al centro: scorre solo quando il pezzo arriva vicino ai bordi.

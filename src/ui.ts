@@ -177,7 +177,7 @@ export function startApp(): void {
       if (el.textContent !== text) el.textContent = text;
     };
     const dig = isDig(game.rules);
-    set(scoreEl, fmt(dig ? game.pieces : game.score));
+    set(scoreEl, fmt(dig ? game.usedPieces : game.score));
     set(linesEl, fmt(dig ? game.stoneLeft : game.lines));
     set(levelEl, String(game.level));
     if (game.rules === "lampo") {
@@ -190,11 +190,18 @@ export function startApp(): void {
     wrap.dataset.rot = a ? String(a.rot) : "";
     // The pieces in play and coming next, for the UI tests.
     wrap.dataset.pieces = [a?.kind ?? "", ...game.preview].join(",");
+    // "frana": pieces left before the pile pushes, holes of the next row of stone.
+    const frana = game.rules === "frana";
+    wrap.dataset.pushIn = frana ? String(game.pushIn) : "";
+    wrap.dataset.nextHoles = frana ? (game.reserve[0]?.join(",") ?? "") : "";
   };
 
   let toastTimer = 0;
+  /** When the last message appeared (one right after it waits, not to hide it). */
+  let toastAt = 0;
   /** A short message over the field; with a second line it stays longer, to be read. */
   const showToast = (text: string, sub?: string) => {
+    toastAt = performance.now();
     toast.textContent = text;
     if (sub) {
       const line = document.createElement("span");
@@ -218,6 +225,7 @@ export function startApp(): void {
     resumed = wasResumed;
     ended = game.rules === "lampo" && game.timeMs === 0 ? "time" : "field";
     state = game.over ? "over" : "ready";
+    wrap.dataset.rules = game.rules;
     keyboard.release();
     renderer.snap(game);
     showMode();
@@ -243,10 +251,12 @@ export function startApp(): void {
     if (game.rules === "lampo")
       return `Punti ${fmt(game.score)} · Righe ${fmt(game.lines)} · Durata ${clock(game.elapsedMs, true)}`;
     if (!isDig(game.rules)) return `Punti ${fmt(game.score)} · Righe ${fmt(game.lines)} · Livello ${game.level}`;
-    if (reason === "done") return `Pezzi usati ${fmt(game.pieces)} · Righe ${fmt(game.lines)}`;
+    // "frana": the pieces given back by the chains, when there are any.
+    const given = game.chainRows ? ` (${fmt(game.pieces)} − ${fmt(game.chainRows)} di catena)` : "";
+    if (reason === "done") return `Pezzi ${fmt(game.usedPieces)}${given} · Righe ${fmt(game.lines)}`;
     const stone = game.stoneLeft;
     const left = stone === 1 ? "Restava 1 riga di pietra" : `Restavano ${stone} righe di pietra`;
-    return `${left} · Pezzi ${fmt(game.pieces)}`;
+    return `${left} · Pezzi ${fmt(game.usedPieces)}${given}`;
   };
 
   const finish = (reason: EndReason) => {
@@ -257,7 +267,7 @@ export function startApp(): void {
     const today = dayKey(new Date());
     let note: string | undefined;
     if (isDig(mode)) {
-      if (reason === "done" && addScavo(records, game.depth, game.pieces, today, mode))
+      if (reason === "done" && addScavo(records, game.depth, game.usedPieces, today, mode))
         note = `Nuovo record (${depthName(game.depth)})!`;
     } else if (mode === "daily" && day) {
       if (game.score > 0 && addDaily(records, day, game.score)) note = "Nuovo record di oggi!";
@@ -283,14 +293,21 @@ export function startApp(): void {
     overDialog.focus();
   };
 
+  /** "frana": the pieces a chain gives back, "−1 pezzo", "−2 pezzi". */
+  const givenBack = (event: { rows: number; chain: boolean }) =>
+    game.rules === "frana" && event.chain ? ` −${event.rows} ${event.rows === 1 ? "pezzo" : "pezzi"}` : "";
   const handle = (event: GameEvent) => {
     if (event.type === "clear")
       showToast(
         isDig(game.rules)
-          ? `${event.chain ? "Catena · " : ""}${event.name}!`
+          ? `${event.chain ? "Catena · " : ""}${event.name}!${givenBack(event)}`
           : `${event.name}! +${fmt(event.points)}${event.seconds ? ` · +${event.seconds} s` : ""}`,
       );
-    else if (event.type === "level")
+    else if (event.type === "push") {
+      renderer.rise(reduceMotion.matches);
+      const busy = performance.now() - toastAt < 700;
+      window.setTimeout(() => showToast("La frana sale"), busy ? 700 : 0);
+    } else if (event.type === "level")
       window.setTimeout(
         () => showToast(`Livello ${event.level}`, event.pentominoes ? "Arrivano i pezzi da cinque" : undefined),
         700,

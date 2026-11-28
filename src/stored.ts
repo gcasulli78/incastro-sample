@@ -3,7 +3,7 @@
  * the same origin (with file:// that is every local file). Anything wrong is discarded.
  */
 import { COLS, ROWS } from "./field";
-import { type Active, FRANA_DEPTHS, type SavedGame, SCAVO_DEPTHS } from "./game";
+import { type Active, FRANA_DEPTHS, FRANA_PUSH, type SavedGame, SCAVO_DEPTHS } from "./game";
 import { STONE_KIND } from "./pieces";
 
 export type Theme = "auto" | "light" | "dark";
@@ -33,13 +33,18 @@ export interface ScavoEntry {
 }
 
 export interface Records {
+  /**
+   * 2: the "frana" records follow the rules of version 0.3.0 (the pile pushes, chains give pieces
+   * back). Records without it are older: their "frana" entries are dropped, as decided with the user.
+   */
+  v: 2;
   /** Best free games, highest first. */
   best: RecordEntry[];
   /** Best "lampo" games, highest first. */
   lampo: RecordEntry[];
   /** "scavo": fewest pieces that cleared the stone, by difficulty (rows of stone). */
   scavo: Record<string, ScavoEntry>;
-  /** "frana": the same, by difficulty. */
+  /** "frana": the same (pieces less the rows of the chains), by difficulty. */
   frana: Record<string, ScavoEntry>;
   /** Best score of each daily game, by day. */
   daily: Record<string, number>;
@@ -92,6 +97,10 @@ function parseGame(raw: unknown): SavedGame | undefined {
   const holesOk = (v: unknown) => Array.isArray(v) && v.length >= 1 && v.length < COLS && v.every((c) => isInt(c, 0, COLS - 1));
   if (rules === "frana" && (!Array.isArray(reserve) || reserve.length > (raw.depth as number) || !reserve.every(holesOk)))
     return undefined;
+  // Absent in the "frana" games saved before 0.3.0.
+  const { pushIn, chainRows } = raw;
+  if (rules === "frana" && pushIn !== undefined && !isInt(pushIn, 0, Math.max(...FRANA_PUSH))) return undefined;
+  if (rules === "frana" && chainRows !== undefined && !isInt(chainRows, 0, BIG)) return undefined;
   const game: SavedGame = {
     v: 1,
     uid: uid as number[],
@@ -107,7 +116,11 @@ function parseGame(raw: unknown): SavedGame | undefined {
   };
   if (rules === "lampo") Object.assign(game, { rules, timeMs: raw.timeMs, elapsedMs: raw.elapsedMs });
   if (rules === "scavo") Object.assign(game, { rules, depth: raw.depth, pieces: raw.pieces });
-  if (rules === "frana") Object.assign(game, { rules, depth: raw.depth, pieces: raw.pieces, reserve });
+  if (rules === "frana") {
+    Object.assign(game, { rules, depth: raw.depth, pieces: raw.pieces, reserve });
+    if (pushIn !== undefined) game.pushIn = pushIn as number;
+    if (chainRows !== undefined) game.chainRows = chainRows as number;
+  }
   return game;
 }
 
@@ -124,7 +137,7 @@ export function parseSavedState(raw: unknown): SavedState | undefined {
 }
 
 export function parseRecords(raw: unknown): Records {
-  const records: Records = { best: [], lampo: [], scavo: {}, frana: {}, daily: {} };
+  const records: Records = { v: 2, best: [], lampo: [], scavo: {}, frana: {}, daily: {} };
   if (!isObject(raw)) return records;
   for (const key of ["best", "lampo"] as const) {
     const list = raw[key];
@@ -140,7 +153,7 @@ export function parseRecords(raw: unknown): Records {
     ["frana", FRANA_DEPTHS],
   ] as const) {
     const saved = raw[key];
-    if (!isObject(saved)) continue;
+    if (!isObject(saved) || (key === "frana" && raw.v !== 2)) continue;
     for (const depth of depths) {
       const e = saved[depth];
       if (isObject(e) && isInt(e.pieces, 1, BIG) && isDay(e.day)) records[key][depth] = { pieces: e.pieces, day: e.day };

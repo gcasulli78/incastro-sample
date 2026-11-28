@@ -148,6 +148,32 @@ test("frana: chosen with its depth, the whole pile is counted", async ({ page })
   await expect(page.locator("#score")).toHaveText("1");
 });
 
+test("frana: the next row of stone is shown and the pile pushes after a few pieces", async ({ page }) => {
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  // A saved easy "frana" one piece away from the push.
+  const game = new Game(1, true, "frana", 20);
+  game.pushIn = 1;
+  const next = game.reserve[0]!.join(",");
+  const saved = JSON.stringify({ mode: "frana", game: game.save() });
+  await page.addInitScript((value) => {
+    if (sessionStorage.getItem("e2e")) return;
+    sessionStorage.setItem("e2e", "1");
+    localStorage.clear();
+    localStorage.setItem("incastro:game", value);
+  }, saved);
+  await page.goto("/");
+  await expect(board(page)).toHaveAttribute("data-rules", "frana");
+  await expect(board(page)).toHaveAttribute("data-next-holes", next);
+  await expect(board(page)).toHaveAttribute("data-push-in", "1");
+  await page.keyboard.press("Space"); // first key only resumes
+  await page.keyboard.press("Space");
+  await expect(page.locator("#toast")).toHaveText("La frana sale");
+  await expect(board(page)).toHaveAttribute("data-push-in", "10");
+  await expect(board(page)).not.toHaveAttribute("data-next-holes", next);
+});
+
 test("scavo: clearing the last stone wins and sets the record", async ({ page }) => {
   page.on("pageerror", (error) => {
     throw error;

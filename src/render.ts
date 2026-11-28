@@ -18,6 +18,14 @@ const CAMERA_SPEED = 0.012;
  * piece slid at every rotation, reported by the user as disorienting).
  */
 export const CAMERA_MARGIN = FADE_COLS + 1;
+/**
+ * "frana": height of the strip under the field (in cells), with the top of the next row of stone
+ * peeking out and a mark per piece left before it comes up. The board is taller by as much (CSS).
+ */
+export const STRIP_ROWS = 0.95;
+const PEEK_ROWS = 0.55;
+/** Duration of the rise of the field when the pile pushes. */
+const RISE_MS = 220;
 
 /**
  * Where the view must go so the piece (columns col..col+w−1, field coordinates) stays inside the
@@ -132,6 +140,10 @@ export class Renderer {
   /** Center of the view in columns, not wrapped (it can grow past COLS: the field repeats). */
   private camera = COLS / 2;
   private flashMs = 0;
+  /** Time left of the rise animation (the field drawn lower, going back up). */
+  private riseMs = 0;
+  /** Clock for the blinking of the next row when it is about to come up. */
+  private blinkMs = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -148,6 +160,11 @@ export class Renderer {
   /** Size of a cell in CSS pixels (for touch gestures). */
   get cellSize(): number {
     return this.canvas.clientWidth / VIEW_COLS;
+  }
+
+  /** "frana": the pile pushed, the field goes up one row (shown as a short slide). */
+  rise(reduceMotion: boolean): void {
+    if (!reduceMotion) this.riseMs = RISE_MS;
   }
 
   /** Puts the view centered on the active piece at once (new game, resumed game). */
@@ -167,15 +184,22 @@ export class Renderer {
     }
     if (game.clearing) this.flashMs += dt;
     else this.flashMs = 0;
-    this.drawField(game);
+    this.riseMs = Math.max(0, this.riseMs - dt);
+    this.blinkMs += dt;
+    this.drawField(game, reduceMotion);
     this.drawNext(game);
   }
 
-  private drawField(game: Game): void {
+  private drawField(game: Game, reduceMotion: boolean): void {
     const { ctx, w, h } = fitCanvas(this.canvas);
     const p = this.palette;
     const size = w / VIEW_COLS;
-    const top = h - ROWS * size;
+    const strip = game.rules === "frana" ? STRIP_ROWS * size : 0;
+    /** Bottom edge of the field (above the strip). */
+    const bottom = h - strip;
+    const top = bottom - ROWS * size;
+    /** While rising, the stone and the locked pieces are drawn lower and slide up. */
+    const rise = (this.riseMs / RISE_MS) * size;
     const left = this.camera - VIEW_COLS / 2;
     const xOf = (col: number) => (col - left) * size;
 
@@ -192,7 +216,7 @@ export class Renderer {
     for (let col = first; col <= first + VIEW_COLS + 1; col++) {
       const x = Math.round(xOf(col)) + 0.5;
       ctx.moveTo(x, top);
-      ctx.lineTo(x, h);
+      ctx.lineTo(x, bottom);
     }
     for (let r = 1; r < ROWS; r++) {
       const y = Math.round(top + r * size) + 0.5;
@@ -202,15 +226,19 @@ export class Renderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Locked pieces.
+    // Locked pieces (inside the field: while rising, the bottom row is still coming in).
     const f = game.field;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, w, ROWS * size);
+    ctx.clip();
     for (let col = first - 1; col <= first + VIEW_COLS + 1; col++) {
       const c = wrapCol(col);
       for (let r = 0; r < ROWS; r++) {
         const uid = f.at(r, c);
         if (!uid) continue;
         ctx.fillStyle = pieceColor(p, f.kindAt(r, c));
-        drawCell(ctx, xOf(col), top + r * size, size, {
+        drawCell(ctx, xOf(col), top + r * size + rise, size, {
           up: f.at(r - 1, c) === uid,
           down: f.at(r + 1, c) === uid,
           left: f.at(r, c - 1) === uid,
@@ -218,6 +246,9 @@ export class Renderer {
         });
       }
     }
+    ctx.restore();
+
+    if (game.rules === "frana") this.drawStrip(game, ctx, { w, size, bottom, first, xOf, rise, reduceMotion });
 
     // Active piece and its shadow, drawn at the copy closest to the center of the view.
     const a = game.active;
@@ -279,6 +310,78 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(xOf(col + 0.5), top - size * 0.35, big ? size * 0.13 : size * 0.05, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  /**
+   * "frana": under the field the top of the next row of stone, faded, blinking when it comes up at
+   * the next piece; below it a mark per piece of the count, the ones left filled.
+   */
+  private drawStrip(
+    game: Game,
+    ctx: CanvasRenderingContext2D,
+    v: {
+      w: number;
+      size: number;
+      bottom: number;
+      first: number;
+      xOf: (col: number) => number;
+      rise: number;
+      reduceMotion: boolean;
+    },
+  ): void {
+    const p = this.palette;
+    const { w, size, bottom, first, xOf } = v;
+    const holes = game.reserve[0];
+    if (holes) {
+      const stone = (c: number) => !holes.includes(wrapCol(c));
+      const soon = game.pushIn <= 1 && !game.over;
+      const blink = soon && !v.reduceMotion ? 0.25 * Math.sin(this.blinkMs / 120) : 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, bottom, w, PEEK_ROWS * size);
+      ctx.clip();
+      ctx.globalAlpha = (soon ? 0.75 : 0.45) + blink;
+      ctx.fillStyle = p.stone;
+      // One shape per stretch of stone (not per cell): with the transparency, overlapping cells
+      // would show darker lines where they meet.
+      const gap = Math.max(1, size * 0.06);
+      let start: number | undefined;
+      for (let col = first - 1; col <= first + VIEW_COLS + 2; col++) {
+        if (stone(col) && col <= first + VIEW_COLS + 1) {
+          start ??= col;
+          continue;
+        }
+        if (start === undefined) continue;
+        ctx.beginPath();
+        ctx.roundRect(xOf(start) + gap, bottom + v.rise + gap, (col - start) * size - 2 * gap, size, [
+          size * 0.22,
+          size * 0.22,
+          0,
+          0,
+        ]);
+        ctx.fill();
+        start = undefined;
+      }
+      ctx.restore();
+    }
+    // The count: fixed on the screen, not on the turning field.
+    const every = game.pushEvery;
+    const step = size * 0.5;
+    const y = bottom + (PEEK_ROWS + (STRIP_ROWS - PEEK_ROWS) / 2) * size;
+    const x0 = w / 2 - ((every - 1) * step) / 2;
+    const dot = size * 0.09;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < every; i++) {
+      ctx.beginPath();
+      ctx.arc(x0 + i * step, y, dot, 0, Math.PI * 2);
+      if (holes && i < game.pushIn) {
+        ctx.fillStyle = p.muted;
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = p.grid;
+        ctx.stroke();
+      }
     }
   }
 
