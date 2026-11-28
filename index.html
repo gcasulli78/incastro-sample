@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Incastro</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='.5' y='8.5' width='15' height='7' rx='1.8' fill='%232f8f6b'/%3E%3Crect x='4.5' y='.5' width='7' height='7' rx='1.8' fill='%23c4572e'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="top">
+        <h1>Incastro</h1>
+        <button type="button" class="icon-btn" id="new" title="Nuova partita" aria-label="Nuova partita">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="daily" title="Partita del giorno" aria-label="Partita del giorno">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><rect x="11" y="13" width="4" height="4" rx="1" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="records-btn" title="Record" aria-label="Record">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v4M8 21h8M9 18h6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="theme" title="Tema" aria-label="Cambia tema"></button>
+      </header>
+
+      <section class="stats" aria-label="Partita">
+        <div class="stat"><span class="label" id="score-label">Punti</span><span class="value" id="score">0</span></div>
+        <div class="stat" id="lines-stat"><span class="label" id="lines-label">Righe</span><span class="value" id="lines">0</span></div>
+        <div class="stat" id="time-stat" hidden><span class="label">Tempo</span><span class="value" id="time">1:30</span></div>
+        <div class="stat"><span class="label">Livello</span><span class="value" id="level">1</span></div>
+        <div class="stat next"><span class="label">Prossimi</span><canvas id="next" aria-hidden="true"></canvas></div>
+      </section>
+
+      <p class="mode" id="mode"></p>
+
+      <div class="board-wrap" id="board-wrap">
+        <canvas id="field" role="img" aria-label="Campo di gioco"></canvas>
+        <div class="overlay" id="overlay">
+          <p class="overlay-title" id="overlay-title"></p>
+          <p class="overlay-text" id="overlay-text"></p>
+        </div>
+        <p class="toast" id="toast" aria-live="polite"></p>
+      </div>
+
+      <section class="actions" aria-label="Azioni">
+        <button type="button" class="btn big soft" id="pause">Pausa</button>
+        <button type="button" class="btn big drop" id="drop" aria-label="Fai cadere il pezzo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
+          Giù
+        </button>
+      </section>
+
+      <p class="help">
+        Il campo è un cilindro: un pezzo che esce da un lato rientra dall'altro, e la vista lo segue.
+        Completa una riga per toglierla. Dal livello 5 arrivano anche pezzi da cinque.
+        In alto: <strong>⊕</strong> nuova partita (classica, lampo, scavo o frana), <strong>calendario</strong> partita del giorno.
+      </p>
+      <p class="help">
+        <strong>Lampo:</strong> hai 90 secondi e i pezzi partono già veloci. Ogni riga completata aggiunge secondi
+        (più righe insieme, più secondi); la velocità cresce ogni 30 secondi.
+      </p>
+      <p class="help">
+        <strong>Scavo:</strong> il campo parte con righe di pietra grigia (4, 7 o 10 secondo il livello). Toglile tutte
+        completando le righe: il record è il numero di pezzi usati, meno sono meglio è. Qui i blocchi rimasti cadono
+        finché non poggiano su qualcosa, e se completano altre righe anche quelle spariscono, a catena.
+      </p>
+      <p class="help">
+        <strong>Frana:</strong> come lo scavo, ma la pietra è profonda (20, 30 o 40 righe) e piena di buchi: quando ne togli
+        una riga, un'altra sale dal fondo. Ogni pezzo appena posato si sgretola e i suoi quadratini cadono nei buchi sotto.
+      </p>
+      <p class="help">
+        <strong>Con il dito:</strong> trascina di lato per spostare, tocca per ruotare, scorri in su per ruotare al contrario,
+        trascina in giù per scendere più veloce, tocca <strong>Giù</strong> sotto il campo per farlo cadere.
+      </p>
+      <p class="help">
+        <strong>Da tastiera:</strong> ← → per spostare, ↑ o X per ruotare, Z per ruotare al contrario, ↓ per scendere,
+        Spazio per far cadere, P o Esc per la pausa.
+      </p>
+      <p class="help version" id="version"></p>
+    </main>
+
+    <dialog id="over" aria-labelledby="over-title" tabindex="-1">
+      <h2 id="over-title">Fine partita</h2>
+      <p id="over-text"></p>
+      <p class="record" id="over-record" hidden></p>
+      <form method="dialog" class="dialog-actions">
+        <button class="btn" value="close">Chiudi</button>
+        <button class="btn primary" value="new">Nuova partita</button>
+      </form>
+    </dialog>
+
+    <dialog id="choose" aria-labelledby="choose-title">
+      <h2 id="choose-title">Nuova partita</h2>
+      <form method="dialog" class="choices">
+        <button class="choice" value="free"><strong>Classica</strong><span>Senza limiti di tempo, la velocità cresce ogni 10 righe.</span></button>
+        <button class="choice" value="lampo"><strong>Lampo</strong><span>90 secondi, ogni riga ne aggiunge altri. Pezzi subito veloci.</span></button>
+        <div class="choice" role="group" aria-labelledby="scavo-title">
+          <strong id="scavo-title">Scavo</strong><span>Togli tutte le righe di pietra con meno pezzi possibile.</span>
+          <div class="levels">
+            <button class="btn" value="scavo-4">Facile</button>
+            <button class="btn" value="scavo-7">Medio</button>
+            <button class="btn" value="scavo-10">Difficile</button>
+          </div>
+        </div>
+        <div class="choice" role="group" aria-labelledby="frana-title">
+          <strong id="frana-title">Frana</strong><span>Tanta pietra piena di buchi che sale dal fondo; i pezzi si sgretolano e franano nei buchi.</span>
+          <div class="levels">
+            <button class="btn" value="frana-20">Facile</button>
+            <button class="btn" value="frana-30">Medio</button>
+            <button class="btn" value="frana-40">Difficile</button>
+          </div>
+        </div>
+        <button class="btn" value="cancel">Annulla</button>
+      </form>
+    </dialog>
+
+    <dialog id="records" aria-labelledby="records-title">
+      <h2 id="records-title">Record</h2>
+      <div class="records-body" id="records-body"></div>
+      <form method="dialog" class="dialog-actions">
+        <button class="btn primary" value="close">Chiudi</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
